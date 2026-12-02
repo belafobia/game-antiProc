@@ -13,9 +13,9 @@ from app.services.periods import week_days, week_sunday
 from app.services.progress import percent
 
 # A semana vale (dá vale básico e conta para mês/semestre/ano) a partir desta
-# porcentagem de tarefas feitas. 90 inclui os 90% exatos.
+# porcentagem de tarefas feitas. 85 inclui os 85% exatos.
 # Se mudar, mude também WEEK_GOAL_PERCENT no front (frontend/src/lib/labels.ts).
-WEEK_GOAL_PERCENT = 90
+WEEK_GOAL_PERCENT = 85
 
 
 class ScheduledTask(Protocol):
@@ -55,7 +55,7 @@ class Week:
     days: list[Day]
     closed: bool = False
     # Resultado gravado no fechamento. Semana fechada mostra o que valeu na
-    # época, mesmo que a rotina (ou a regra dos 90%) tenha mudado depois.
+    # época, mesmo que a rotina (ou a meta da semana) tenha mudado depois.
     closed_complete: bool | None = None
 
     @property
@@ -84,7 +84,7 @@ class Week:
         if self.closed_complete is not None:
             return self.closed_complete
         # Semana sem nenhuma tarefa não vale: não dá recompensa à toa.
-        # Conta só com inteiros (done/total >= 90/100, multiplicado em
+        # Conta só com inteiros (done/total >= WEEK_GOAL_PERCENT/100, multiplicado em
         # cruz): sem divisão, não tem arredondamento mexendo na regra.
         return self.total > 0 and self.done * 100 >= WEEK_GOAL_PERCENT * self.total
 
