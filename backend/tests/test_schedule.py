@@ -29,29 +29,35 @@ def test_task_does_not_count_before_it_starts():
     assert is_scheduled(academia, date(2026, 11, 20))  # sexta
 
 
-def test_week_counts_from_90_percent():
-    gatas = FakeTask("Cuidar das gatas", weekdays=list(range(7)))
-    jiu = FakeTask("Jiu Jitsu", weekdays=[0, 1, 2])
-    checks = {(gatas.id, MONDAY.replace(day=16 + i)): uuid.uuid4() for i in range(7)}
-    checks |= {(jiu.id, MONDAY.replace(day=16 + i)): uuid.uuid4() for i in range(2)}
+def _week_with(done: int, total: int):
+    """Semana com `total` tarefas na segunda, `done` delas feitas."""
+    tasks = [FakeTask(f"t{i}", weekdays=[0]) for i in range(total)]
+    checks = {(t.id, MONDAY): uuid.uuid4() for t in tasks[:done]}
+    return build_week(MONDAY, tasks, checks)
 
-    # 9 de 10 = 90% exatos: já vale.
-    week = build_week(MONDAY, [gatas, jiu], checks)
-    assert (week.total, week.done, week.percent) == (10, 9, 90)
+
+def test_week_counts_from_85_percent():
+    # 17 de 20 = 85% exatos: já vale.
+    week = _week_with(17, 20)
+    assert (week.total, week.done, week.percent) == (20, 17, 85)
     assert week.complete
 
-    # 8 de 10 = 80%: não vale.
-    del checks[(jiu.id, date(2026, 11, 17))]
-    assert not build_week(MONDAY, [gatas, jiu], checks).complete
+    # 20 de 20 = 100%: vale, claro.
+    assert _week_with(20, 20).complete
 
 
-def test_week_just_below_90_percent_does_not_count():
-    # 17 de 19 = 89,47%: arredondaria para 89, e mesmo sem arredondar fica
-    # abaixo de 90. Não vale.
-    tasks = [FakeTask(f"t{i}", weekdays=[0]) for i in range(19)]
-    checks = {(t.id, MONDAY): uuid.uuid4() for t in tasks[:17]}
-    week = build_week(MONDAY, tasks, checks)
-    assert week.percent == 89
+def test_week_just_below_85_percent_does_not_count():
+    # 16 de 19 = 84,2%: não vale.
+    week = _week_with(16, 19)
+    assert week.percent == 84
+    assert not week.complete
+
+
+def test_week_84_6_percent_does_not_count_even_if_rounded_up():
+    # 11 de 13 = 84,6%. Com round() viraria 85 e valeria por engano; a conta
+    # em inteiros (11*100 = 1100 < 85*13 = 1105) não deixa.
+    week = _week_with(11, 13)
+    assert round(11 / 13 * 100) == 85
     assert not week.complete
 
 

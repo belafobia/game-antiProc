@@ -3,7 +3,7 @@ import type { Difficulty, GoalCategory, Period, Tier } from "../types";
 // A semana vale (vale básico, e conta para mês/semestre/ano) a partir desta
 // porcentagem. Mesma regra do backend: WEEK_GOAL_PERCENT em
 // backend/app/services/schedule.py. Mudou lá, muda aqui.
-export const WEEK_GOAL_PERCENT = 90;
+export const WEEK_GOAL_PERCENT = 85;
 
 // Índice = convenção da API (0 = segunda ... 6 = domingo).
 export const WEEKDAYS = [
