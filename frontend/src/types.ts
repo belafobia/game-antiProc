@@ -135,3 +135,58 @@ export type GoalChange = {
   goal: GoalDetail;
   new_grant: Grant | null;
 };
+
+// --- Finanças ---
+// Valores em centavos (inteiro). Nos lançamentos: saída negativa, entrada
+// positiva. No resumo: tudo positivo (o sinal já foi resolvido pela categoria).
+
+export type AccountKind = "checking" | "credit_card" | "cash";
+export type AccountScope = "pf" | "pj";
+
+export type FinanceAccount = {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  scope: AccountScope;
+  active: boolean;
+  created_at: string;
+};
+
+export type ExpenseCategory =
+  | "moradia"
+  | "mercado"
+  | "restaurante_delivery"
+  | "transporte"
+  | "saude"
+  | "educacao"
+  | "lazer"
+  | "compras"
+  | "assinaturas"
+  | "contas_casa"
+  | "impostos_taxas"
+  | "despesa_pj";
+export type IncomeCategory = "salario" | "pro_labore" | "receita_pj" | "rendimentos";
+export type FinanceCategory = ExpenseCategory | IncomeCategory | "outros";
+
+export type Transaction = {
+  id: string;
+  account_id: string;
+  date: string;
+  description: string;
+  amount_cents: number;
+  category: FinanceCategory;
+  is_transfer: boolean;
+  imported: boolean;
+  created_at: string;
+};
+
+export type FinanceSummary = {
+  month: string;
+  scope: AccountScope | null;
+  income_cents: number;
+  expense_cents: number;
+  balance_cents: number;
+  previous_expense_cents: number;
+  by_category: { category: FinanceCategory; expense_cents: number; previous_cents: number }[];
+  by_account: { account_id: string; expense_cents: number; income_cents: number }[];
+};

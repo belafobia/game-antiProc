@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { LoadError } from "./components/PageState";
 import { useResource } from "./hooks/useResource";
 import { useHashPage } from "./lib/router";
+import { FinancePage } from "./pages/Finance";
 import { GoalsPage } from "./pages/Goals";
 import { GrantsPage } from "./pages/Grants";
 import { Login } from "./pages/Login";
@@ -66,6 +67,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       {page === "metas" && <GoalsPage onNavigate={navigate} />}
       {page === "recompensas" && <RewardsPage />}
       {page === "vales" && <GrantsPage onNavigate={navigate} />}
+      {page === "financas" && <FinancePage />}
     </Layout>
   );
 }

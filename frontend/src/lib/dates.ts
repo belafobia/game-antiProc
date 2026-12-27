@@ -78,3 +78,15 @@ export function timeLeft(deadline: string, today: string): { text: string; overd
 export function formatRange(start: string, end: string): string {
   return `${longDate.format(parseISODate(start))} – ${longDate.format(parseISODate(end))}`;
 }
+
+// --- Meses ("2026-12") ---
+
+export function currentMonth(): string {
+  return todayISO().slice(0, 7);
+}
+
+export function addMonths(month: string, months: number): string {
+  const [y, m] = month.split("-").map(Number);
+  // Date normaliza sozinho: mês 13 vira janeiro do ano seguinte.
+  return toISODate(new Date(y, m - 1 + months, 1)).slice(0, 7);
+}
