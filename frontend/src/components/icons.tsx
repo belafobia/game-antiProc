@@ -74,6 +74,16 @@ export function TicketIcon({ className }: Props) {
   );
 }
 
+export function WalletIcon({ className }: Props) {
+  return (
+    <svg className={className} {...base}>
+      <path d="M4 7a2 2 0 0 1 2-2h11v4" />
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M16 13.5h2" />
+    </svg>
+  );
+}
+
 export function LogoutIcon({ className }: Props) {
   return (
     <svg className={className} {...base}>

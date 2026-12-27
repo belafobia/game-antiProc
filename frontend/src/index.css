@@ -1449,3 +1449,162 @@ select.input {
     width: 100%;
   }
 }
+
+/* ---------- Finanças ---------- */
+
+.month-title {
+  text-transform: capitalize;
+}
+
+.segmented-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Mesmo no celular: 2 ou 3 opções cabem lado a lado. */
+@media (max-width: 420px) {
+  .segmented-2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .segmented-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.finance {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  transition: opacity 0.2s;
+}
+
+.section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.is-income {
+  color: var(--syntax-teal);
+}
+
+.money-cards {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 560px) {
+  .money-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.money-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  background: var(--bg-bar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.money-card-label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.money-card-value {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-card-value.is-income {
+  color: var(--syntax-teal);
+}
+
+.money-card-value.text-error {
+  color: var(--error);
+}
+
+.bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.bar-value,
+.amount {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bar-value {
+  color: var(--text-strong);
+}
+
+.bar-track {
+  position: relative;
+  height: 8px;
+  background: var(--bg-input);
+  border-radius: 999px;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+/* Traço vertical: onde a barra estava no mês anterior. */
+.bar-previous {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text-muted);
+  border-radius: 1px;
+}
+
+.bar-hint {
+  font-size: 12px;
+}
+
+.amount {
+  flex: none;
+  color: var(--text-strong);
+}
+
+.amount.is-income {
+  color: var(--syntax-teal);
+}

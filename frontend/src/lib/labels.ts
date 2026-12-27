@@ -1,4 +1,14 @@
-import type { Difficulty, GoalCategory, Period, Tier } from "../types";
+import type {
+  AccountKind,
+  AccountScope,
+  Difficulty,
+  ExpenseCategory,
+  FinanceCategory,
+  GoalCategory,
+  IncomeCategory,
+  Period,
+  Tier,
+} from "../types";
 
 // A semana vale (vale básico, e conta para mês/semestre/ano) a partir desta
 // porcentagem. Mesma regra do backend: WEEK_GOAL_PERCENT em
@@ -86,3 +96,45 @@ export const GOAL_TIER: Record<Difficulty, Tier> = {
 };
 
 export const DIFFICULTY_ORDER = Object.keys(DIFFICULTIES) as Difficulty[];
+
+// --- Finanças ---
+// Mesma lista do backend (app/models/transaction.py). Mudou lá, muda aqui.
+
+export const EXPENSE_CATEGORIES: Record<ExpenseCategory, string> = {
+  moradia: "Moradia",
+  mercado: "Mercado",
+  restaurante_delivery: "Restaurante e delivery",
+  transporte: "Transporte",
+  saude: "Saúde",
+  educacao: "Educação",
+  lazer: "Lazer",
+  compras: "Compras",
+  assinaturas: "Assinaturas",
+  contas_casa: "Contas da casa",
+  impostos_taxas: "Impostos e taxas",
+  despesa_pj: "Despesa PJ",
+};
+
+export const INCOME_CATEGORIES: Record<IncomeCategory, string> = {
+  salario: "Salário",
+  pro_labore: "Pró-labore",
+  receita_pj: "Receita PJ",
+  rendimentos: "Rendimentos",
+};
+
+export const FINANCE_CATEGORY_LABEL: Record<FinanceCategory, string> = {
+  ...EXPENSE_CATEGORIES,
+  ...INCOME_CATEGORIES,
+  outros: "Outros",
+};
+
+export const ACCOUNT_KIND_LABEL: Record<AccountKind, string> = {
+  checking: "Conta",
+  credit_card: "Cartão",
+  cash: "Dinheiro",
+};
+
+export const ACCOUNT_SCOPE_LABEL: Record<AccountScope, string> = {
+  pf: "PF",
+  pj: "PJ",
+};

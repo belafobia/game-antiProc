@@ -1,0 +1,655 @@
+import { useState, type FormEvent } from "react";
+
+import { api, errorMessage } from "../api";
+import { Dialog } from "../components/Dialog";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "../components/icons";
+import { LoadError, Loading } from "../components/PageState";
+import { useResource } from "../hooks/useResource";
+import { addMonths, currentMonth, formatDayMonth, formatMonthYear, todayISO } from "../lib/dates";
+import {
+  ACCOUNT_KIND_LABEL,
+  ACCOUNT_SCOPE_LABEL,
+  EXPENSE_CATEGORIES,
+  FINANCE_CATEGORY_LABEL,
+  INCOME_CATEGORIES,
+} from "../lib/labels";
+import { centsToInput, formatBRL, parseBRL } from "../lib/money";
+import type {
+  AccountKind,
+  AccountScope,
+  FinanceAccount,
+  FinanceCategory,
+  FinanceSummary,
+  Transaction,
+} from "../types";
+
+type ScopeFilter = AccountScope | "todos";
+
+type Editing =
+  | { kind: "transaction"; transaction: Transaction | null }
+  | { kind: "account"; account: FinanceAccount | null }
+  | null;
+
+export function FinancePage() {
+  const [month, setMonth] = useState(currentMonth);
+  const [scope, setScope] = useState<ScopeFilter>("todos");
+  const [editing, setEditing] = useState<Editing>(null);
+
+  // Arquivadas também: lançamentos antigos ainda precisam mostrar o nome da conta.
+  const accounts = useResource<FinanceAccount[]>("/finance/accounts?include_archived=true");
+  const summary = useResource<FinanceSummary>(
+    `/finance/summary?month=${month}${scope === "todos" ? "" : `&scope=${scope}`}`,
+  );
+  const transactions = useResource<Transaction[]>(`/finance/transactions?month=${month}`);
+
+  const accountById = new Map((accounts.data ?? []).map((a) => [a.id, a]));
+  const activeAccounts = (accounts.data ?? []).filter((a) => a.active);
+  // O resumo já vem filtrado pela API; a lista é filtrada aqui, pela conta.
+  const visibleTransactions = (transactions.data ?? []).filter(
+    (t) => scope === "todos" || accountById.get(t.account_id)?.scope === scope,
+  );
+
+  function handleSaved() {
+    setEditing(null);
+    accounts.reload();
+    summary.reload();
+    transactions.reload();
+  }
+
+  const error = accounts.error ?? summary.error ?? transactions.error;
+  const firstLoad = !accounts.data || !summary.data || !transactions.data;
+  const isCurrentMonth = month === currentMonth();
+
+  return (
+    <>
+      <header className="page-header">
+        <div>
+          <h1>Finanças</h1>
+          <p className="hint month-title">{formatMonthYear(`${month}-01`)}</p>
+        </div>
+        <div className="week-nav">
+          {!isCurrentMonth && (
+            <button className="button button-ghost" onClick={() => setMonth(currentMonth())}>
+              Este mês
+            </button>
+          )}
+          <button
+            className="icon-button"
+            aria-label="Mês anterior"
+            onClick={() => setMonth(addMonths(month, -1))}
+          >
+            <ChevronLeftIcon />
+          </button>
+          <button
+            className="icon-button"
+            aria-label="Próximo mês"
+            onClick={() => setMonth(addMonths(month, 1))}
+          >
+            <ChevronRightIcon />
+          </button>
+        </div>
+      </header>
+
+      <div className="segmented segmented-3" role="group" aria-label="Filtrar por PF ou PJ">
+        {(["todos", "pf", "pj"] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className="day-toggle"
+            aria-pressed={scope === s}
+            onClick={() => setScope(s)}
+          >
+            {s === "todos" ? "Tudo" : ACCOUNT_SCOPE_LABEL[s]}
+          </button>
+        ))}
+      </div>
+
+      {error && firstLoad ? (
+        <LoadError
+          message={error}
+          onRetry={() => {
+            accounts.reload();
+            summary.reload();
+            transactions.reload();
+          }}
+        />
+      ) : firstLoad ? (
+        <Loading />
+      ) : accounts.data!.length === 0 ? (
+        <div className="empty">
+          <h2>Comece pelas suas contas</h2>
+          <p className="hint">
+            Cadastre cada conta corrente, cartão de crédito e o dinheiro vivo. Todo lançamento pertence a uma
+            conta, e cada conta é PF ou PJ.
+          </p>
+          <button className="button" onClick={() => setEditing({ kind: "account", account: null })}>
+            <PlusIcon />
+            Nova conta
+          </button>
+        </div>
+      ) : (
+        <div className={summary.loading || transactions.loading ? "finance is-loading" : "finance"}>
+          <SummaryCards summary={summary.data!} />
+
+          <CategoryBars summary={summary.data!} />
+
+          <section className="section">
+            <div className="section-header">
+              <h2>Lançamentos</h2>
+              <button
+                className="button"
+                disabled={activeAccounts.length === 0}
+                onClick={() => setEditing({ kind: "transaction", transaction: null })}
+              >
+                <PlusIcon />
+                Novo lançamento
+              </button>
+            </div>
+            {visibleTransactions.length === 0 ? (
+              <p className="hint">Nenhum lançamento neste mês.</p>
+            ) : (
+              <ul className="list">
+                {visibleTransactions.map((t) => (
+                  <li key={t.id}>
+                    <TransactionRow
+                      transaction={t}
+                      account={accountById.get(t.account_id)}
+                      onClick={() => setEditing({ kind: "transaction", transaction: t })}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <AccountsSection
+            accounts={accounts.data!.filter((a) => scope === "todos" || a.scope === scope)}
+            summary={summary.data!}
+            onEdit={(account) => setEditing({ kind: "account", account })}
+          />
+        </div>
+      )}
+
+      <Dialog
+        open={editing?.kind === "transaction"}
+        title={editing?.kind === "transaction" && editing.transaction ? "Editar lançamento" : "Novo lançamento"}
+        onClose={() => setEditing(null)}
+      >
+        {editing?.kind === "transaction" && (
+          <TransactionForm
+            transaction={editing.transaction}
+            accounts={activeAccounts}
+            archivedAccount={editing.transaction ? accountById.get(editing.transaction.account_id) : undefined}
+            defaultDate={isCurrentMonth ? todayISO() : `${month}-01`}
+            onSaved={handleSaved}
+          />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={editing?.kind === "account"}
+        title={editing?.kind === "account" && editing.account ? "Editar conta" : "Nova conta"}
+        onClose={() => setEditing(null)}
+      >
+        {editing?.kind === "account" && <AccountForm account={editing.account} onSaved={handleSaved} />}
+      </Dialog>
+    </>
+  );
+}
+
+// --- Dashboard ---------------------------------------------------------------
+
+function SummaryCards({ summary }: { summary: FinanceSummary }) {
+  const { income_cents, expense_cents, balance_cents, previous_expense_cents } = summary;
+  // Variação dos gastos contra o mês anterior. Sem gasto no mês anterior, não
+  // há base para porcentagem.
+  const change =
+    previous_expense_cents > 0
+      ? Math.round(((expense_cents - previous_expense_cents) / previous_expense_cents) * 100)
+      : null;
+
+  return (
+    <div className="money-cards">
+      <div className="money-card">
+        <span className="money-card-label">Entradas</span>
+        <span className="money-card-value is-income">{formatBRL(income_cents)}</span>
+      </div>
+      <div className="money-card">
+        <span className="money-card-label">Gastos</span>
+        <span className="money-card-value">{formatBRL(expense_cents)}</span>
+        {change !== null && (
+          <span className={`hint ${change > 0 ? "text-error" : "is-income"}`}>
+            {change > 0 ? "+" : ""}
+            {change}% vs. mês anterior
+          </span>
+        )}
+      </div>
+      <div className="money-card">
+        <span className="money-card-label">Saldo do mês</span>
+        <span className={`money-card-value ${balance_cents < 0 ? "text-error" : "is-income"}`}>
+          {formatBRL(balance_cents)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// Barras em CSS: um gráfico de categorias não precisa de biblioteca. Uma cor
+// só (categoria já está escrita do lado); o traço marca o mês anterior.
+function CategoryBars({ summary }: { summary: FinanceSummary }) {
+  const rows = summary.by_category;
+  if (rows.length === 0) return null;
+  const max = Math.max(...rows.map((r) => Math.max(r.expense_cents, r.previous_cents)), 1);
+
+  return (
+    <section className="section">
+      <h2>Gastos por categoria</h2>
+      <ul className="bars">
+        {rows.map((r) => (
+          <li key={r.category} className="bar-row">
+            <div className="bar-label">
+              <span>{FINANCE_CATEGORY_LABEL[r.category]}</span>
+              <span className="bar-value">{formatBRL(r.expense_cents)}</span>
+            </div>
+            <div className="bar-track">
+              <div className="bar-fill" style={{ width: `${(Math.max(r.expense_cents, 0) / max) * 100}%` }} />
+              {r.previous_cents > 0 && (
+                <div
+                  className="bar-previous"
+                  style={{ left: `${(r.previous_cents / max) * 100}%` }}
+                  title={`Mês anterior: ${formatBRL(r.previous_cents)}`}
+                />
+              )}
+            </div>
+            {r.previous_cents > 0 && (
+              <span className="hint bar-hint">mês anterior: {formatBRL(r.previous_cents)}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function TransactionRow({
+  transaction: t,
+  account,
+  onClick,
+}: {
+  transaction: Transaction;
+  account: FinanceAccount | undefined;
+  onClick: () => void;
+}) {
+  return (
+    <button className={`row${t.is_transfer ? " row-muted" : ""}`} onClick={onClick}>
+      <div className="row-main">
+        <span className="row-title">{t.description}</span>
+        <span className="row-meta hint">
+          {formatDayMonth(t.date)} · {account?.name ?? "Conta"}
+          <span className="tag tag-muted">{FINANCE_CATEGORY_LABEL[t.category]}</span>
+          {t.is_transfer && <span className="tag tag-muted">transferência</span>}
+        </span>
+      </div>
+      <span className={`amount${t.amount_cents > 0 ? " is-income" : ""}`}>
+        {t.amount_cents > 0 ? "+" : ""}
+        {formatBRL(t.amount_cents)}
+      </span>
+    </button>
+  );
+}
+
+function AccountsSection({
+  accounts,
+  summary,
+  onEdit,
+}: {
+  accounts: FinanceAccount[];
+  summary: FinanceSummary;
+  onEdit: (account: FinanceAccount | null) => void;
+}) {
+  const totals = new Map(summary.by_account.map((a) => [a.account_id, a]));
+  return (
+    <section className="section">
+      <div className="section-header">
+        <div>
+          <h2>Contas</h2>
+          <p className="hint">Valor ao lado: gasto da conta no mês.</p>
+        </div>
+        <button className="link-button" onClick={() => onEdit(null)}>
+          <PlusIcon />
+          Nova conta
+        </button>
+      </div>
+      <ul className="list">
+        {accounts.map((a) => (
+          <li key={a.id}>
+            <button className={`row${a.active ? "" : " row-muted"}`} onClick={() => onEdit(a)}>
+              <div className="row-main">
+                <span className="row-title">{a.name}</span>
+                <span className="row-meta">
+                  <span className="tag">{ACCOUNT_KIND_LABEL[a.kind]}</span>
+                  <span className="tag tag-muted">{ACCOUNT_SCOPE_LABEL[a.scope]}</span>
+                  {!a.active && <span className="tag tag-muted">arquivada</span>}
+                </span>
+              </div>
+              <span className="amount">{formatBRL(totals.get(a.id)?.expense_cents ?? 0)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// --- Formulários --------------------------------------------------------------
+
+function useSubmit(onSaved: () => void) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send(path: string, method: string, body?: object) {
+    setSaving(true);
+    setError(null);
+    try {
+      await api(path, { method, body: body && JSON.stringify(body) });
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  }
+
+  return { saving, error, setError, send };
+}
+
+type Direction = "gasto" | "entrada";
+
+function TransactionForm({
+  transaction,
+  accounts,
+  archivedAccount,
+  defaultDate,
+  onSaved,
+}: {
+  transaction: Transaction | null;
+  accounts: FinanceAccount[];
+  archivedAccount: FinanceAccount | undefined;
+  defaultDate: string;
+  onSaved: () => void;
+}) {
+  // A pessoa digita o valor sem sinal e escolhe gasto/entrada; o sinal
+  // (convenção do banco: saída negativa) é aplicado só no envio.
+  const [direction, setDirection] = useState<Direction>(
+    transaction && transaction.amount_cents > 0 ? "entrada" : "gasto",
+  );
+  const [description, setDescription] = useState(transaction?.description ?? "");
+  const [amount, setAmount] = useState(transaction ? centsToInput(transaction.amount_cents) : "");
+  const [date, setDate] = useState(transaction?.date ?? defaultDate);
+  const [accountId, setAccountId] = useState(transaction?.account_id ?? accounts[0]?.id ?? "");
+  // Lançamento de conta arquivada: a conta continua aparecendo no select.
+  const accountOptions =
+    transaction && !accounts.some((a) => a.id === transaction.account_id) && archivedAccount
+      ? [archivedAccount, ...accounts]
+      : accounts;
+  const [category, setCategory] = useState<FinanceCategory>(transaction?.category ?? "mercado");
+  const [isTransfer, setIsTransfer] = useState(transaction?.is_transfer ?? false);
+  const { saving, error, setError, send } = useSubmit(onSaved);
+
+  const cents = parseBRL(amount);
+  const valid = description.trim() && cents !== null && date && accountId;
+
+  function changeDirection(next: Direction) {
+    setDirection(next);
+    // Categoria padrão do lado escolhido. Dá para trocar: um estorno é uma
+    // "entrada" em categoria de gasto (ex.: compras), e desconta o gasto.
+    if (!transaction) setCategory(next === "gasto" ? "mercado" : "salario");
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (cents === null) {
+      setError("Valor inválido");
+      return;
+    }
+    const body = {
+      account_id: accountId,
+      date,
+      description: description.trim(),
+      amount_cents: direction === "gasto" ? -cents : cents,
+      category,
+      is_transfer: isTransfer,
+    };
+    if (!transaction) {
+      send("/finance/transactions", "POST", body);
+      return;
+    }
+    // Conta igual: não reenviar. Assim dá para corrigir um lançamento antigo
+    // de uma conta já arquivada (a API recusa mover PARA conta arquivada).
+    const { account_id, ...rest } = body;
+    send(
+      `/finance/transactions/${transaction.id}`,
+      "PATCH",
+      account_id === transaction.account_id ? rest : body,
+    );
+  }
+
+  // Lado escolhido primeiro na lista; o outro continua disponível.
+  const groups = [
+    { label: "Gastos", items: EXPENSE_CATEGORIES },
+    { label: "Entradas", items: INCOME_CATEGORIES },
+  ];
+  if (direction === "entrada") groups.reverse();
+
+  return (
+    <form className="form" onSubmit={handleSubmit}>
+      {error && (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="segmented segmented-2" role="group" aria-label="Tipo">
+        {(["gasto", "entrada"] as const).map((d) => (
+          <button
+            key={d}
+            type="button"
+            className="day-toggle"
+            aria-pressed={direction === d}
+            onClick={() => changeDirection(d)}
+          >
+            {d === "gasto" ? "Gasto" : "Entrada"}
+          </button>
+        ))}
+      </div>
+
+      <div className="field">
+        <label htmlFor="tx-description">Descrição</label>
+        <input
+          id="tx-description"
+          className="input"
+          maxLength={200}
+          autoFocus={!transaction}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Ex.: Mercado da semana"
+        />
+      </div>
+
+      <div className="form-row">
+        <div className="field">
+          <label htmlFor="tx-amount">Valor (R$)</label>
+          <input
+            id="tx-amount"
+            className="input"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0,00"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="tx-date">Data</label>
+          <input
+            id="tx-date"
+            type="date"
+            className="input"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="form-row">
+        <div className="field">
+          <label htmlFor="tx-account">Conta</label>
+          <select
+            id="tx-account"
+            className="input"
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value)}
+          >
+            {accountOptions.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({ACCOUNT_SCOPE_LABEL[a.scope]})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="tx-category">Categoria</label>
+          <select
+            id="tx-category"
+            className="input"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as FinanceCategory)}
+          >
+            {groups.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {Object.entries(g.items).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+            <option value="outros">Outros</option>
+          </select>
+        </div>
+      </div>
+
+      <label className="toggle">
+        <input type="checkbox" checked={isTransfer} onChange={(e) => setIsTransfer(e.target.checked)} />
+        É transferência (pagamento de fatura, PJ → PF, entre contas): não conta como gasto nem entrada
+      </label>
+
+      <div className="form-actions">
+        {transaction && (
+          <button
+            type="button"
+            className="button button-ghost"
+            disabled={saving}
+            onClick={() => {
+              if (window.confirm("Apagar este lançamento?")) {
+                send(`/finance/transactions/${transaction.id}`, "DELETE");
+              }
+            }}
+          >
+            Apagar
+          </button>
+        )}
+        <button className="button" type="submit" disabled={!valid || saving}>
+          {saving ? "Salvando…" : "Salvar"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AccountForm({ account, onSaved }: { account: FinanceAccount | null; onSaved: () => void }) {
+  const [name, setName] = useState(account?.name ?? "");
+  const [kind, setKind] = useState<AccountKind>(account?.kind ?? "checking");
+  const [scope, setScope] = useState<AccountScope>(account?.scope ?? "pf");
+  const { saving, error, send } = useSubmit(onSaved);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    // O tipo não muda depois de criado: um cartão não vira conta corrente.
+    if (account) send(`/finance/accounts/${account.id}`, "PATCH", { name: name.trim(), scope });
+    else send("/finance/accounts", "POST", { name: name.trim(), kind, scope });
+  }
+
+  return (
+    <form className="form" onSubmit={handleSubmit}>
+      {error && (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="field">
+        <label htmlFor="account-name">Nome</label>
+        <input
+          id="account-name"
+          className="input"
+          maxLength={100}
+          autoFocus={!account}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Ex.: Nubank PJ"
+        />
+      </div>
+
+      {!account && (
+        <fieldset className="field">
+          <legend>Tipo</legend>
+          <div className="segmented segmented-3">
+            {(Object.keys(ACCOUNT_KIND_LABEL) as AccountKind[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="day-toggle"
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+              >
+                {ACCOUNT_KIND_LABEL[k]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      <fieldset className="field">
+        <legend>Pessoa</legend>
+        <div className="segmented segmented-2">
+          {(Object.keys(ACCOUNT_SCOPE_LABEL) as AccountScope[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="day-toggle"
+              aria-pressed={scope === s}
+              onClick={() => setScope(s)}
+            >
+              {s === "pf" ? "Pessoa física" : "Pessoa jurídica"}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="form-actions">
+        {account && (
+          <button
+            type="button"
+            className="button button-ghost"
+            disabled={saving}
+            onClick={() => send(`/finance/accounts/${account.id}`, "PATCH", { active: !account.active })}
+          >
+            {account.active ? "Arquivar" : "Reativar"}
+          </button>
+        )}
+        <button className="button" type="submit" disabled={!name.trim() || saving}>
+          {saving ? "Salvando…" : "Salvar"}
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -10,6 +10,7 @@ import {
   LogoutIcon,
   TargetIcon,
   TicketIcon,
+  WalletIcon,
 } from "./icons";
 
 const NAV: { id: Page; label: string; Icon: (p: { className?: string }) => ReactNode }[] = [
@@ -18,6 +19,7 @@ const NAV: { id: Page; label: string; Icon: (p: { className?: string }) => React
   { id: "metas", label: "Metas", Icon: TargetIcon },
   { id: "recompensas", label: "Recompensas", Icon: GiftIcon },
   { id: "vales", label: "Vales", Icon: TicketIcon },
+  { id: "financas", label: "Finanças", Icon: WalletIcon },
 ];
 
 export function Brand() {

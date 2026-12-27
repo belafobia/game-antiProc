@@ -2,7 +2,17 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, completions, goals, grants, me, rewards, tasks, weeks
+from app.api import (
+    auth,
+    completions,
+    finance,
+    goals,
+    grants,
+    me,
+    rewards,
+    tasks,
+    weeks,
+)
 from app.core.config import settings
 from app.services.errors import DomainError
 
@@ -34,6 +44,7 @@ app.include_router(weeks.router)
 app.include_router(goals.router)
 app.include_router(rewards.router)
 app.include_router(grants.router)
+app.include_router(finance.router)
 
 
 @app.get("/health")
