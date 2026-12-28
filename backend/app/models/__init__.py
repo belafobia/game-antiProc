@@ -3,6 +3,8 @@
 from app.models.base import Base
 from app.models.completion import TaskCompletion
 from app.models.finance_account import FinanceAccount
+from app.models.finance_bill import FinanceBill
+from app.models.finance_settings import FinanceSettings
 from app.models.goal import Goal, GoalSubtask
 from app.models.reward import Reward
 from app.models.reward_grant import GOAL_TIER, PERIOD_TIER, RewardGrant
@@ -16,6 +18,8 @@ __all__ = [
     "PERIOD_TIER",
     "Base",
     "FinanceAccount",
+    "FinanceBill",
+    "FinanceSettings",
     "Goal",
     "GoalSubtask",
     "Reward",

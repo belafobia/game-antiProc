@@ -31,12 +31,16 @@ EXPENSE_CATEGORIES = (
     "assinaturas",
     "contas_casa",
     "impostos_taxas",
-    "despesa_pj",
+    "dividas",
 )
-INCOME_CATEGORIES = ("salario", "pro_labore", "receita_pj", "rendimentos")
+INCOME_CATEGORIES = ("salario", "receita_pj", "rendimentos")
+# Investimento não é gasto nem renda: é dinheiro guardado. Saída (-) é aporte,
+# entrada (+) é resgate. O resumo mostra à parte: entradas - gastos -
+# investido = sobra.
+INVESTMENT_CATEGORIES = ("investimentos",)
 # "outros" serve para os dois lados. Lista fixa: categoria nova = migration
 # (o CHECK fica gravado no banco).
-CATEGORIES = EXPENSE_CATEGORIES + INCOME_CATEGORIES + ("outros",)
+CATEGORIES = EXPENSE_CATEGORIES + INCOME_CATEGORIES + INVESTMENT_CATEGORIES + ("outros",)
 
 
 class Transaction(Base):
@@ -64,6 +68,21 @@ class Transaction(Base):
         UniqueConstraint(
             "user_id", "fingerprint", name="uq_finance_transactions_user_id_fingerprint"
         ),
+        # Pagamento de conta fixa: só contas fixas do mesmo usuário.
+        ForeignKeyConstraint(
+            ["bill_id", "user_id"],
+            ["finance_bills.id", "finance_bills.user_id"],
+            name="fk_finance_transactions_bill_id_user_id_finance_bills",
+        ),
+        # Cada conta fixa é paga no máximo uma vez por mês. É isto que define
+        # "pago": não existe um status separado que possa discordar dos
+        # lançamentos. Apagar o lançamento = desmarcar o pagamento.
+        UniqueConstraint(
+            "bill_id", "bill_month", name="uq_finance_transactions_bill_id_bill_month"
+        ),
+        CheckConstraint(
+            "(bill_id IS NULL) = (bill_month IS NULL)", name="bill_consistent"
+        ),
         CheckConstraint(sql_in("category", CATEGORIES), name="category_valid"),
         CheckConstraint("amount_cents <> 0", name="amount_nonzero"),
         # Consulta principal: lançamentos do usuário num intervalo de datas.
@@ -84,6 +103,11 @@ class Transaction(Base):
     # Hash de conta + data + valor + descrição, preenchido na importação
     # (Fase 3). Nunca vem do cliente.
     fingerprint: Mapped[str | None] = mapped_column(String(64))
+    # Preenchidos quando o lançamento é o pagamento de uma conta fixa.
+    # bill_month (dia 1 do mês de referência) é separado de `date`: o aluguel
+    # de janeiro pago em 30/dez ainda é o aluguel de janeiro.
+    bill_id: Mapped[uuid.UUID | None]
+    bill_month: Mapped[dt.date | None] = mapped_column(Date)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

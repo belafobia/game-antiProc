@@ -1,6 +1,7 @@
 import type {
   AccountKind,
   AccountScope,
+  BillKind,
   Difficulty,
   ExpenseCategory,
   FinanceCategory,
@@ -112,12 +113,11 @@ export const EXPENSE_CATEGORIES: Record<ExpenseCategory, string> = {
   assinaturas: "Assinaturas",
   contas_casa: "Contas da casa",
   impostos_taxas: "Impostos e taxas",
-  despesa_pj: "Despesa PJ",
+  dividas: "Dívidas e empréstimos",
 };
 
 export const INCOME_CATEGORIES: Record<IncomeCategory, string> = {
   salario: "Salário",
-  pro_labore: "Pró-labore",
   receita_pj: "Receita PJ",
   rendimentos: "Rendimentos",
 };
@@ -125,7 +125,13 @@ export const INCOME_CATEGORIES: Record<IncomeCategory, string> = {
 export const FINANCE_CATEGORY_LABEL: Record<FinanceCategory, string> = {
   ...EXPENSE_CATEGORIES,
   ...INCOME_CATEGORIES,
+  investimentos: "Investimentos",
   outros: "Outros",
+};
+
+export const BILL_KIND_LABEL: Record<BillKind, string> = {
+  fixo: "Fixo",
+  variavel: "Variável",
 };
 
 export const ACCOUNT_KIND_LABEL: Record<AccountKind, string> = {

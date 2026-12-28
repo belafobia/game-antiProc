@@ -164,9 +164,11 @@ export type ExpenseCategory =
   | "assinaturas"
   | "contas_casa"
   | "impostos_taxas"
-  | "despesa_pj";
-export type IncomeCategory = "salario" | "pro_labore" | "receita_pj" | "rendimentos";
-export type FinanceCategory = ExpenseCategory | IncomeCategory | "outros";
+  | "dividas";
+export type IncomeCategory = "salario" | "receita_pj" | "rendimentos";
+export type FinanceCategory = ExpenseCategory | IncomeCategory | "investimentos" | "outros";
+// Conta fixa é sempre saída: renda não entra.
+export type BillCategory = ExpenseCategory | "investimentos" | "outros";
 
 export type Transaction = {
   id: string;
@@ -176,6 +178,8 @@ export type Transaction = {
   amount_cents: number;
   category: FinanceCategory;
   is_transfer: boolean;
+  // Pagamento de conta fixa (null nos demais).
+  bill_id: string | null;
   imported: boolean;
   created_at: string;
 };
@@ -185,8 +189,51 @@ export type FinanceSummary = {
   scope: AccountScope | null;
   income_cents: number;
   expense_cents: number;
+  invested_cents: number;
+  // Sobra = entradas - gastos - investido.
   balance_cents: number;
   previous_expense_cents: number;
+  investment_goal_cents: number | null;
   by_category: { category: FinanceCategory; expense_cents: number; previous_cents: number }[];
   by_account: { account_id: string; expense_cents: number; income_cents: number }[];
+};
+
+export type BillKind = "fixo" | "variavel";
+
+export type Bill = {
+  id: string;
+  account_id: string;
+  name: string;
+  // Previsto, positivo.
+  amount_cents: number;
+  category: BillCategory;
+  kind: BillKind;
+  due_day: number;
+  is_transfer: boolean;
+  // "2026-12"
+  starts_month: string;
+  // Último mês (empréstimo/parcelamento). null: não termina.
+  ends_month: string | null;
+  active: boolean;
+};
+
+export type MonthBill = {
+  bill: Bill;
+  due_date: string;
+  // Meses que faltam contando o atual (no último: 1). null: sem fim.
+  remaining_months: number | null;
+  payment: { transaction_id: string; amount_cents: number; date: string } | null;
+};
+
+export type FinanceSettings = {
+  monthly_investment_goal_cents: number | null;
+};
+
+export type ProjectionMonth = {
+  month: string;
+  debt_cents: number;
+  investment_cents: number;
+  other_cents: number;
+  // Empréstimos/parcelas pagos pela última vez neste mês.
+  ending: string[];
 };

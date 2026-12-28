@@ -1,10 +1,11 @@
 import datetime as dt
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.finance_account import ACCOUNT_KINDS, ACCOUNT_SCOPES
+from app.models.finance_bill import BILL_CATEGORIES, BILL_KINDS
 from app.models.transaction import CATEGORIES
 
 # Literals gerados das mesmas tuplas que viram CHECK no banco: valor inválido
@@ -12,6 +13,10 @@ from app.models.transaction import CATEGORIES
 AccountKind = Literal[*ACCOUNT_KINDS]
 AccountScope = Literal[*ACCOUNT_SCOPES]
 Category = Literal[*CATEGORIES]
+BillCategory = Literal[*BILL_CATEGORIES]
+BillKind = Literal[*BILL_KINDS]
+# Mês "AAAA-MM".
+MonthStr = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 
 
 class AccountCreate(BaseModel):
@@ -85,6 +90,8 @@ class TransactionOut(BaseModel):
     amount_cents: int
     category: Category
     is_transfer: bool
+    # Pagamento de conta fixa (null nos demais).
+    bill_id: uuid.UUID | None
     # Só para mostrar ("importado" x "manual"); o valor em si não interessa
     # ao front.
     imported: bool
@@ -112,7 +119,103 @@ class SummaryOut(BaseModel):
     scope: AccountScope | None
     income_cents: int
     expense_cents: int
+    invested_cents: int
+    # Sobra = entradas - gastos - investido.
     balance_cents: int
     previous_expense_cents: int
+    investment_goal_cents: int | None
     by_category: list[CategoryTotal]
     by_account: list[AccountTotal]
+
+
+# --- Contas fixas ---
+
+
+class BillCreate(BaseModel):
+    account_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=100)
+    # Previsto, POSITIVO (R$ 1.380,00 = 138000).
+    amount_cents: int = Field(gt=0)
+    category: BillCategory
+    kind: BillKind
+    due_day: int = Field(ge=1, le=31)
+    is_transfer: bool = False
+    # Sem starts_month: a partir do mês atual.
+    starts_month: MonthStr | None = None
+    # Último mês (empréstimo, parcelamento). Sem: não termina.
+    ends_month: MonthStr | None = None
+
+
+class BillUpdate(BaseModel):
+    """PATCH. `ends_month: null` tira o fim. `active=false` arquiva."""
+
+    account_id: uuid.UUID | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    amount_cents: int | None = Field(default=None, gt=0)
+    category: BillCategory | None = None
+    kind: BillKind | None = None
+    due_day: int | None = Field(default=None, ge=1, le=31)
+    is_transfer: bool | None = None
+    starts_month: MonthStr | None = None
+    ends_month: MonthStr | None = None
+    active: bool | None = None
+
+
+class BillOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    account_id: uuid.UUID
+    name: str
+    amount_cents: int
+    category: BillCategory
+    kind: BillKind
+    due_day: int
+    is_transfer: bool
+    starts_month: str
+    ends_month: str | None
+    active: bool
+
+
+class BillPaymentOut(BaseModel):
+    transaction_id: uuid.UUID
+    # Valor pago, positivo.
+    amount_cents: int
+    date: dt.date
+
+
+class MonthBillOut(BaseModel):
+    bill: BillOut
+    due_date: dt.date
+    # Meses que faltam contando este (no último mês: 1). Null: sem fim.
+    remaining_months: int | None
+    payment: BillPaymentOut | None
+
+
+class BillPay(BaseModel):
+    month: MonthStr
+    # Sem valor: o previsto. Conta variável manda o valor do mês.
+    amount_cents: int | None = Field(default=None, gt=0)
+    date: dt.date | None = None
+
+
+# --- Preferências e projeção ---
+
+
+class SettingsOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    monthly_investment_goal_cents: int | None
+
+
+class SettingsUpdate(BaseModel):
+    # null tira a meta.
+    monthly_investment_goal_cents: int | None = Field(default=None, gt=0)
+
+
+class ProjectionMonthOut(BaseModel):
+    month: str
+    debt_cents: int
+    investment_cents: int
+    other_cents: int
+    ending: list[str]
