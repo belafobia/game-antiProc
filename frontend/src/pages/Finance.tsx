@@ -21,11 +21,14 @@ import type {
   FinanceAccount,
   FinanceCategory,
   FinanceSummary,
+  ImportPreview,
+  ImportResult,
   MonthBill,
   ProjectionMonth,
   Transaction,
 } from "../types";
 import { BillForm, BillsSection, PayForm } from "./finance/Bills";
+import { ImportReview, UploadForm } from "./finance/Import";
 import { Projection } from "./finance/Projection";
 
 type ScopeFilter = AccountScope | "todos";
@@ -36,12 +39,16 @@ type Editing =
   | { kind: "bill"; bill: Bill | null }
   | { kind: "pay"; item: MonthBill }
   | { kind: "goal" }
+  | { kind: "upload" }
   | null;
 
 export function FinancePage() {
   const [month, setMonth] = useState(currentMonth);
   const [scope, setScope] = useState<ScopeFilter>("todos");
   const [editing, setEditing] = useState<Editing>(null);
+  // Arquivo lido, esperando revisão. Enquanto existe, a página mostra a revisão.
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [lastImport, setLastImport] = useState<ImportResult | null>(null);
 
   // Arquivadas também: lançamentos antigos ainda precisam mostrar o nome da conta.
   const accounts = useResource<FinanceAccount[]>("/finance/accounts?include_archived=true");
@@ -68,6 +75,21 @@ export function FinancePage() {
   function handleSaved() {
     setEditing(null);
     reloadAll();
+  }
+
+  if (preview) {
+    return (
+      <ImportReview
+        preview={preview}
+        accounts={activeAccounts}
+        onCancel={() => setPreview(null)}
+        onDone={(result) => {
+          setPreview(null);
+          setLastImport(result);
+          reloadAll();
+        }}
+      />
+    );
   }
 
   const error = resources.find((r) => r.error)?.error ?? null;
@@ -136,6 +158,19 @@ export function FinancePage() {
         </div>
       ) : (
         <div className={resources.some((r) => r.loading) ? "finance is-loading" : "finance"}>
+          {lastImport && (
+            <div className="alert alert-dismissable alert-ok" role="status">
+              <span>
+                {lastImport.created} lançamentos importados
+                {lastImport.skipped_duplicates > 0 && `, ${lastImport.skipped_duplicates} já existiam`}
+                {lastImport.bills_linked > 0 && `, ${lastImport.bills_linked} contas fixas marcadas como pagas`}
+                {lastImport.rules_learned > 0 && `, ${lastImport.rules_learned} regras aprendidas`}.
+              </span>
+              <button className="icon-button" aria-label="Fechar aviso" onClick={() => setLastImport(null)}>
+                ×
+              </button>
+            </div>
+          )}
           <SummaryCards summary={summary.data!} onEditGoal={() => setEditing({ kind: "goal" })} />
 
           <BillsSection
@@ -154,14 +189,23 @@ export function FinancePage() {
           <section className="section">
             <div className="section-header">
               <h2>Lançamentos</h2>
-              <button
-                className="button"
-                disabled={activeAccounts.length === 0}
-                onClick={() => setEditing({ kind: "transaction", transaction: null })}
-              >
-                <PlusIcon />
-                Novo lançamento
-              </button>
+              <div className="section-actions">
+                <button
+                  className="button button-ghost"
+                  disabled={activeAccounts.length === 0}
+                  onClick={() => setEditing({ kind: "upload" })}
+                >
+                  Importar extrato/fatura
+                </button>
+                <button
+                  className="button"
+                  disabled={activeAccounts.length === 0}
+                  onClick={() => setEditing({ kind: "transaction", transaction: null })}
+                >
+                  <PlusIcon />
+                  Novo lançamento
+                </button>
+              </div>
             </div>
             {visibleTransactions.length === 0 ? (
               <p className="hint">Nenhum lançamento neste mês.</p>
@@ -228,6 +272,18 @@ export function FinancePage() {
         onClose={() => setEditing(null)}
       >
         {editing?.kind === "pay" && <PayForm item={editing.item} month={month} onSaved={handleSaved} />}
+      </Dialog>
+
+      <Dialog open={editing?.kind === "upload"} title="Importar extrato ou fatura" onClose={() => setEditing(null)}>
+        {editing?.kind === "upload" && (
+          <UploadForm
+            accounts={activeAccounts}
+            onPreview={(p) => {
+              setEditing(null);
+              setPreview(p);
+            }}
+          />
+        )}
       </Dialog>
 
       <Dialog open={editing?.kind === "goal"} title="Meta de investimento" onClose={() => setEditing(null)}>
@@ -426,11 +482,18 @@ function TransactionRow({
   return (
     <button className={`row${t.is_transfer ? " row-muted" : ""}`} onClick={onClick}>
       <div className="row-main">
-        <span className="row-title">{t.description}</span>
+        <span className="row-title">{t.merchant ?? t.description}</span>
         <span className="row-meta hint">
           {formatDayMonth(t.date)} · {account?.name ?? "Conta"}
           <span className="tag tag-muted">{FINANCE_CATEGORY_LABEL[t.category]}</span>
           {t.is_transfer && <span className="tag tag-muted">transferência</span>}
+          {t.installment_total && (
+            <span className="tag">
+              {t.installment_current}/{t.installment_total}
+            </span>
+          )}
+          {t.is_subscription && <span className="tag">assinatura</span>}
+          {t.is_fee && <span className="tag tag-warn">tarifa</span>}
         </span>
       </div>
       <span className={`amount${t.amount_cents > 0 ? " is-income" : ""}`}>

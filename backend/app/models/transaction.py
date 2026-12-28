@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    SmallInteger,
     String,
     UniqueConstraint,
     false,
@@ -84,6 +85,12 @@ class Transaction(Base):
             "(bill_id IS NULL) = (bill_month IS NULL)", name="bill_consistent"
         ),
         CheckConstraint(sql_in("category", CATEGORIES), name="category_valid"),
+        CheckConstraint(
+            "(installment_current IS NULL) = (installment_total IS NULL)"
+            " AND (installment_current IS NULL OR"
+            " installment_current BETWEEN 1 AND installment_total)",
+            name="installment_valid",
+        ),
         CheckConstraint("amount_cents <> 0", name="amount_nonzero"),
         # Consulta principal: lançamentos do usuário num intervalo de datas.
         Index("ix_finance_transactions_user_id_date", "user_id", "date"),
@@ -106,6 +113,18 @@ class Transaction(Base):
     # Preenchidos quando o lançamento é o pagamento de uma conta fixa.
     # bill_month (dia 1 do mês de referência) é separado de `date`: o aluguel
     # de janeiro pago em 30/dez ainda é o aluguel de janeiro.
+    # Preenchidos pela importação (manuais ficam null/false).
+    import_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("finance_imports.id"), index=True
+    )
+    # Nome limpo ("IFD*IFOOD CLUB" -> "iFood Club"); description guarda o original.
+    merchant: Mapped[str | None] = mapped_column(String(100))
+    # Compra parcelada: parcela 3 de 10. Alimenta a projeção dos próximos meses.
+    installment_current: Mapped[int | None] = mapped_column(SmallInteger)
+    installment_total: Mapped[int | None] = mapped_column(SmallInteger)
+    is_subscription: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # IOF, juros, multa, anuidade, tarifa: dinheiro que não compra nada.
+    is_fee: Mapped[bool] = mapped_column(default=False, server_default=false())
     bill_id: Mapped[uuid.UUID | None]
     bill_month: Mapped[dt.date | None] = mapped_column(Date)
     created_at: Mapped[dt.datetime] = mapped_column(

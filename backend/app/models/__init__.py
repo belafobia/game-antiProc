@@ -4,6 +4,8 @@ from app.models.base import Base
 from app.models.completion import TaskCompletion
 from app.models.finance_account import FinanceAccount
 from app.models.finance_bill import FinanceBill
+from app.models.finance_import import FinanceImport
+from app.models.finance_rule import FinanceRule
 from app.models.finance_settings import FinanceSettings
 from app.models.goal import Goal, GoalSubtask
 from app.models.reward import Reward
@@ -19,6 +21,8 @@ __all__ = [
     "Base",
     "FinanceAccount",
     "FinanceBill",
+    "FinanceImport",
+    "FinanceRule",
     "FinanceSettings",
     "Goal",
     "GoalSubtask",
