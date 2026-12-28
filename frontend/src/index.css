@@ -1764,3 +1764,149 @@ select.input {
   grid-column: 2 / -1;
   font-size: 12px;
 }
+
+/* ---------- Importação ---------- */
+
+.section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.alert-ok {
+  color: var(--syntax-teal);
+  background: rgba(78, 201, 176, 0.08);
+  border-color: rgba(78, 201, 176, 0.4);
+}
+
+.tag-warn {
+  color: var(--syntax-yellow);
+}
+
+.import-review {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* Espaço para o rodapé fixo não cobrir a última linha. */
+  padding-bottom: 96px;
+}
+
+.import-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.import-checks li {
+  padding: 8px 12px;
+  background: var(--bg-bar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-checks .is-ok {
+  color: var(--syntax-teal);
+}
+
+.import-checks .is-bad {
+  color: var(--syntax-yellow);
+  border-color: var(--syntax-yellow);
+}
+
+.import-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-bar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-row.is-off {
+  opacity: 0.5;
+}
+
+.import-check {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.import-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-desc {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.import-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.input-small {
+  width: auto;
+  min-height: 32px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 13px;
+}
+
+.import-toggle {
+  font-size: 13px;
+}
+
+.import-footer {
+  position: fixed;
+  z-index: 5;
+  right: 0;
+  /* Celular: acima da barra de navegação de baixo. */
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: var(--bg-bar);
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+  .import-footer {
+    bottom: 0;
+    left: 220px;
+    padding: 12px 24px;
+  }
+}

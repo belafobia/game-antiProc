@@ -42,6 +42,10 @@ class FinanceAccount(Base):
         # Alvo da FK composta em finance_transactions: garante no banco que
         # uma transação só entra em conta do mesmo usuário.
         UniqueConstraint("id", "user_id", name="uq_finance_accounts_id_user_id"),
+        # Uma conta do banco = uma conta aqui (por usuário).
+        UniqueConstraint(
+            "user_id", "external_id", name="uq_finance_accounts_user_id_external_id"
+        ),
         CheckConstraint(sql_in("kind", ACCOUNT_KINDS), name="kind_valid"),
         CheckConstraint(sql_in("scope", ACCOUNT_SCOPES), name="scope_valid"),
     )
@@ -51,6 +55,10 @@ class FinanceAccount(Base):
     name: Mapped[str] = mapped_column(String(100))
     kind: Mapped[str] = mapped_column(String(20))
     scope: Mapped[str] = mapped_column(String(2))
+    # Como o banco identifica a conta nos arquivos (ACCTID do OFX, final do
+    # cartão no PDF). Gravado no primeiro upload: nos seguintes, o sistema
+    # reconhece sozinho de qual conta é o arquivo.
+    external_id: Mapped[str | None] = mapped_column(String(64))
     active: Mapped[bool] = mapped_column(default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

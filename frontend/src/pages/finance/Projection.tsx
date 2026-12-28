@@ -5,14 +5,17 @@ import type { ProjectionMonth } from "../../types";
 const shortMonth = new Intl.DateTimeFormat("pt-BR", { month: "short", year: "2-digit" });
 
 // Partes da barra empilhada. Cores fixas por significado (e legenda): dívida
-// em laranja, investimento em verde-água, o resto das contas fixas em azul.
+// em laranja, parcelas do cartão em roxo, investimento em verde-água, o resto
+// das contas fixas em azul.
 const PARTS = [
   { key: "debt_cents", label: "Dívidas e empréstimos", color: "var(--syntax-orange)" },
   { key: "other_cents", label: "Outras contas fixas", color: "var(--accent)" },
+  { key: "installments_cents", label: "Parcelas do cartão", color: "var(--syntax-purple)" },
   { key: "investment_cents", label: "Investimentos", color: "var(--syntax-teal)" },
 ] as const;
 
-const total = (m: ProjectionMonth) => m.debt_cents + m.other_cents + m.investment_cents;
+const total = (m: ProjectionMonth) =>
+  m.debt_cents + m.other_cents + m.installments_cents + m.investment_cents;
 
 // Quanto as contas fixas comprometem por mês. Mostra quando cada empréstimo
 // acaba e quanto dinheiro isso libera.
@@ -24,7 +27,7 @@ export function Projection({ months }: { months: ProjectionMonth[] }) {
     <section className="section">
       <div>
         <h2>Próximos meses</h2>
-        <p className="hint">Quanto das contas fixas já está comprometido (valores previstos).</p>
+        <p className="hint">Quanto já está comprometido: contas fixas (valores previstos) e parcelas do cartão.</p>
       </div>
 
       <ul className="legend" aria-hidden>

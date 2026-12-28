@@ -92,6 +92,12 @@ class TransactionOut(BaseModel):
     is_transfer: bool
     # Pagamento de conta fixa (null nos demais).
     bill_id: uuid.UUID | None
+    # Preenchidos pela importação.
+    merchant: str | None
+    installment_current: int | None
+    installment_total: int | None
+    is_fee: bool
+    is_subscription: bool
     # Só para mostrar ("importado" x "manual"); o valor em si não interessa
     # ao front.
     imported: bool
@@ -218,4 +224,109 @@ class ProjectionMonthOut(BaseModel):
     debt_cents: int
     investment_cents: int
     other_cents: int
+    installments_cents: int
     ending: list[str]
+
+
+# --- Importação ---
+
+
+class ImportCheck(BaseModel):
+    # True: conferido. False: algo não bate. None: nada a conferir.
+    ok: bool | None
+    message: str
+
+
+class ImportRowOut(BaseModel):
+    date: dt.date
+    description: str
+    merchant: str | None
+    amount_cents: int
+    category: Category
+    confidence: float
+    # "regra", "heuristica", "gemini" ou null.
+    category_source: str | None
+    is_transfer: bool
+    is_fee: bool
+    is_subscription: bool
+    installment_current: int | None
+    installment_total: int | None
+    external_id: str | None
+    occurrence: int
+    # Já importado antes (mesmo fingerprint).
+    duplicate: bool
+    # Lançamento manual parecido (mesmo valor, até 3 dias de diferença).
+    similar_to: str | None
+    # Conta fixa que este lançamento paga (sugestão).
+    bill_id: uuid.UUID | None
+    bill_name: str | None
+    bill_already_paid: bool
+    # Sugestão: salvar ou não.
+    selected: bool
+
+
+class ImportPreviewOut(BaseModel):
+    # null: o sistema não reconheceu a conta; a pessoa escolhe antes de salvar.
+    account_id: uuid.UUID | None
+    external_account_id: str | None
+    source: Literal["ofx", "pdf"]
+    kind: Literal["card", "account"]
+    filename: str
+    file_sha256: str
+    period_start: dt.date | None
+    period_end: dt.date | None
+    statement_total_cents: int | None
+    details: dict
+    checks: list[ImportCheck]
+    rows: list[ImportRowOut]
+
+
+class ImportRowIn(BaseModel):
+    date: dt.date
+    description: str = Field(min_length=1, max_length=200)
+    merchant: str | None = Field(default=None, max_length=100)
+    amount_cents: int
+    category: Category
+    is_transfer: bool = False
+    is_fee: bool = False
+    is_subscription: bool = False
+    installment_current: int | None = Field(default=None, ge=1, le=99)
+    installment_total: int | None = Field(default=None, ge=1, le=99)
+    external_id: str | None = Field(default=None, max_length=255)
+    occurrence: int = Field(default=0, ge=0)
+    bill_id: uuid.UUID | None = None
+    # A pessoa mudou a categoria/conta fixa: lembrar para os próximos.
+    learn_rule: bool = False
+
+    _check_amount = field_validator("amount_cents")(_nonzero)
+
+
+class ImportCommitIn(BaseModel):
+    account_id: uuid.UUID
+    source: Literal["ofx", "pdf"]
+    filename: str = Field(max_length=255)
+    file_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    external_account_id: str | None = Field(default=None, max_length=64)
+    period_start: dt.date | None = None
+    period_end: dt.date | None = None
+    statement_total_cents: int | None = None
+    details: dict = Field(default_factory=dict)
+    rows: list[ImportRowIn] = Field(max_length=2000)
+
+
+class ImportCommitOut(BaseModel):
+    import_id: uuid.UUID
+    created: int
+    skipped_duplicates: int
+    bills_linked: int
+    rules_learned: int
+
+
+class RuleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    pattern: str
+    category: Category
+    is_transfer: bool
+    bill_id: uuid.UUID | None

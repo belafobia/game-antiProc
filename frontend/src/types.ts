@@ -181,6 +181,12 @@ export type Transaction = {
   // Pagamento de conta fixa (null nos demais).
   bill_id: string | null;
   imported: boolean;
+  // Preenchidos pela importação.
+  merchant: string | null;
+  installment_current: number | null;
+  installment_total: number | null;
+  is_fee: boolean;
+  is_subscription: boolean;
   created_at: string;
 };
 
@@ -234,6 +240,58 @@ export type ProjectionMonth = {
   debt_cents: number;
   investment_cents: number;
   other_cents: number;
+  // Parcelas de compras no cartão (das faturas importadas).
+  installments_cents: number;
   // Empréstimos/parcelas pagos pela última vez neste mês.
   ending: string[];
+};
+
+// --- Importação ---
+
+export type ImportCheck = { ok: boolean | null; message: string };
+
+export type ImportRow = {
+  date: string;
+  description: string;
+  merchant: string | null;
+  amount_cents: number;
+  category: FinanceCategory;
+  confidence: number;
+  category_source: "regra" | "heuristica" | "gemini" | null;
+  is_transfer: boolean;
+  is_fee: boolean;
+  is_subscription: boolean;
+  installment_current: number | null;
+  installment_total: number | null;
+  external_id: string | null;
+  occurrence: number;
+  duplicate: boolean;
+  similar_to: string | null;
+  bill_id: string | null;
+  bill_name: string | null;
+  bill_already_paid: boolean;
+  selected: boolean;
+};
+
+export type ImportPreview = {
+  account_id: string | null;
+  external_account_id: string | null;
+  source: "ofx" | "pdf";
+  kind: "card" | "account";
+  filename: string;
+  file_sha256: string;
+  period_start: string | null;
+  period_end: string | null;
+  statement_total_cents: number | null;
+  details: Record<string, unknown>;
+  checks: ImportCheck[];
+  rows: ImportRow[];
+};
+
+export type ImportResult = {
+  import_id: string;
+  created: number;
+  skipped_duplicates: number;
+  bills_linked: number;
+  rules_learned: number;
 };

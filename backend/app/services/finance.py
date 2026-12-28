@@ -22,6 +22,7 @@ from app.models.transaction import (
     INVESTMENT_CATEGORIES,
 )
 from app.services.errors import ConflictError, InvalidInputError, NotFoundError
+from app.services.importers.text import normalize
 from app.services.periods import today
 
 # --- Meses -------------------------------------------------------------------
@@ -328,8 +329,43 @@ def pay_bill(
 # --- Projeção -------------------------------------------------------------------
 
 
+def future_installments(db: Session, user: User, start: dt.date, months: int) -> dict[dt.date, int]:
+    """Quanto as compras parceladas já comprometem em cada mês futuro.
+
+    A mesma compra aparece em várias faturas (1/3, 2/3...): agrupa por
+    conta + descrição sem o "x/y" + valor + total, e usa a parcela mais
+    recente. Cada parcela restante cai um mês depois da anterior.
+    """
+    rows = db.scalars(
+        select(Transaction).where(
+            Transaction.user_id == user.id,
+            Transaction.installment_total.is_not(None),
+            Transaction.installment_current < Transaction.installment_total,
+            Transaction.is_transfer.is_(False),
+            Transaction.amount_cents < 0,
+        )
+    ).all()
+    latest: dict[tuple, Transaction] = {}
+    for t in rows:
+        key = (t.account_id, normalize(t.merchant or t.description), t.amount_cents, t.installment_total)
+        if key not in latest or t.installment_current > latest[key].installment_current:
+            latest[key] = t
+
+    end = add_months(start, months - 1)
+    result: dict[dt.date, int] = {}
+    for t in latest.values():
+        base = t.date.replace(day=1)
+        for k in range(1, t.installment_total - t.installment_current + 1):
+            month = add_months(base, k)
+            if start <= month <= end:
+                result[month] = result.get(month, 0) - t.amount_cents
+    return result
+
+
+
 def projection(db: Session, user: User, start_month: str, months: int) -> list[dict]:
-    """Quanto as contas fixas comprometem nos próximos meses.
+    """Quanto as contas fixas e as parcelas do cartão comprometem nos
+    próximos meses.
 
     Usa o valor PREVISTO das contas em vigor (conta variável entra pelo
     previsto). Pagamento de fatura fica de fora: é transferência, os gastos
@@ -350,6 +386,7 @@ def projection(db: Session, user: User, start_month: str, months: int) -> list[d
         )
     ).all()
 
+    installments = future_installments(db, user, start, months)
     result = []
     for i in range(months):
         month = add_months(start, i)
@@ -369,6 +406,8 @@ def projection(db: Session, user: User, start_month: str, months: int) -> list[d
                 "debt_cents": debt,
                 "investment_cents": invest,
                 "other_cents": total - debt - invest,
+                # Parcelas de compras no cartão (vindas das faturas importadas).
+                "installments_cents": installments.get(month, 0),
                 # Empréstimos/parcelas pagos pela última vez neste mês.
                 "ending": sorted(b.name for b in running if b.ends_on == month),
             }

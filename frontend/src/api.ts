@@ -36,7 +36,9 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     response = await fetch(`${API_URL}${path}`, {
       ...options,
       headers: {
-        "Content-Type": "application/json",
+        // Arquivo (FormData): o navegador monta o Content-Type com o
+        // "boundary" do multipart. Forçar JSON aqui quebraria o upload.
+        ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },

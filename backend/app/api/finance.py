@@ -1,12 +1,12 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession
-from app.models import FinanceAccount, FinanceBill, Transaction, User
+from app.models import FinanceAccount, FinanceBill, FinanceRule, Transaction, User
 from app.schemas.finance import (
     AccountCreate,
     AccountOut,
@@ -16,7 +16,11 @@ from app.schemas.finance import (
     BillOut,
     BillPay,
     BillUpdate,
+    ImportCommitIn,
+    ImportCommitOut,
+    ImportPreviewOut,
     MonthBillOut,
+    RuleOut,
     ProjectionMonthOut,
     SettingsOut,
     SettingsUpdate,
@@ -38,6 +42,7 @@ from app.services.finance import (
     projection,
     save_settings,
 )
+from app.services import imports
 from app.services.periods import today
 from app.services.patching import apply_patch
 
@@ -223,6 +228,47 @@ def pay(bill_id: uuid.UUID, body: BillPay, user: CurrentUser, db: DbSession):
     """Marca como paga no mês (cria o lançamento). Para desmarcar, apague o
     lançamento: DELETE /finance/transactions/{id}."""
     return pay_bill(db, user, bill_id, body.month, body.amount_cents, body.date)
+
+
+# --- Importação -------------------------------------------------------------
+
+
+@router.post("/imports/preview", response_model=ImportPreviewOut)
+def preview_import(
+    user: CurrentUser,
+    db: DbSession,
+    file: Annotated[UploadFile, File(description="OFX ou PDF do extrato/fatura")],
+    account_id: Annotated[uuid.UUID | None, Form()] = None,
+):
+    """Lê o arquivo e devolve o que encontrou, SEM salvar. Sem account_id, tenta
+    reconhecer a conta pelo arquivo. PDF passa pelo Gemini (pode levar ~1 min)."""
+    data = file.file.read(imports.MAX_FILE_BYTES + 1)
+    return imports.preview(db, user, file.filename or "arquivo", data, account_id)
+
+
+@router.post("/imports", response_model=ImportCommitOut, status_code=status.HTTP_201_CREATED)
+def commit_import(body: ImportCommitIn, user: CurrentUser, db: DbSession):
+    """Salva as linhas revisadas e aprende as regras marcadas."""
+    return imports.commit(db, user, body)
+
+
+@router.get("/rules", response_model=list[RuleOut])
+def list_rules(user: CurrentUser, db: DbSession):
+    return db.scalars(
+        select(FinanceRule).where(FinanceRule.user_id == user.id).order_by(FinanceRule.pattern)
+    ).all()
+
+
+@router.delete("/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_rule(rule_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    rule = db.scalar(
+        select(FinanceRule).where(FinanceRule.id == rule_id, FinanceRule.user_id == user.id)
+    )
+    if rule is None:
+        raise NotFoundError("Regra não encontrada")
+    db.delete(rule)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # --- Preferências -----------------------------------------------------------
