@@ -1452,10 +1452,6 @@ select.input {
 
 /* ---------- Finanças ---------- */
 
-.month-title {
-  text-transform: capitalize;
-}
-
 .segmented-2 {
   grid-template-columns: repeat(2, 1fr);
 }
@@ -1497,13 +1493,6 @@ select.input {
 .money-cards {
   display: grid;
   gap: 8px;
-  grid-template-columns: repeat(3, 1fr);
-}
-
-@media (max-width: 560px) {
-  .money-cards {
-    grid-template-columns: 1fr;
-  }
 }
 
 .money-card {
@@ -1607,4 +1596,171 @@ select.input {
 
 .amount.is-income {
   color: var(--syntax-teal);
+}
+
+/* 4 cartões do resumo: 4 colunas no PC, 2 no tablet/celular. */
+.money-cards {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 900px) {
+  .money-cards {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 380px) {
+  .money-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.money-card .progress {
+  margin: 4px 0 2px;
+  height: 6px;
+}
+
+.money-card-button {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.money-card-button:hover {
+  background: var(--bg-hover);
+}
+
+.money-card-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.link-like {
+  color: var(--syntax-lightblue);
+}
+
+/* Contas do mês: checkbox | nome e detalhes (abre a edição) | valor. */
+.bill-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 4px 14px 4px 4px;
+  background: var(--bg-bar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.bill-check {
+  width: auto;
+  flex: none;
+  padding: 10px;
+}
+
+.bill-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 4px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.bill-main:hover .row-title {
+  text-decoration: underline;
+}
+
+.bill-main:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.bill-row.is-paid .row-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-input);
+}
+
+.bill-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+
+.bill-amount .hint {
+  font-size: 12px;
+}
+
+/* Projeção: mês | barra empilhada | total; observação embaixo. */
+.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.projection {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.projection-row {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.projection-month {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.projection-track {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+}
+
+.projection-part {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+.projection-total {
+  font-size: 13px;
+}
+
+.projection-note {
+  grid-column: 2 / -1;
+  font-size: 12px;
 }

@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 
-import { api, errorMessage } from "../api";
 import { Dialog } from "../components/Dialog";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "../components/icons";
 import { LoadError, Loading } from "../components/PageState";
 import { useResource } from "../hooks/useResource";
+import { useSubmit } from "../hooks/useSubmit";
 import { addMonths, currentMonth, formatDayMonth, formatMonthYear, todayISO } from "../lib/dates";
 import {
   ACCOUNT_KIND_LABEL,
@@ -17,17 +17,25 @@ import { centsToInput, formatBRL, parseBRL } from "../lib/money";
 import type {
   AccountKind,
   AccountScope,
+  Bill,
   FinanceAccount,
   FinanceCategory,
   FinanceSummary,
+  MonthBill,
+  ProjectionMonth,
   Transaction,
 } from "../types";
+import { BillForm, BillsSection, PayForm } from "./finance/Bills";
+import { Projection } from "./finance/Projection";
 
 type ScopeFilter = AccountScope | "todos";
 
 type Editing =
   | { kind: "transaction"; transaction: Transaction | null }
   | { kind: "account"; account: FinanceAccount | null }
+  | { kind: "bill"; bill: Bill | null }
+  | { kind: "pay"; item: MonthBill }
+  | { kind: "goal" }
   | null;
 
 export function FinancePage() {
@@ -41,23 +49,29 @@ export function FinancePage() {
     `/finance/summary?month=${month}${scope === "todos" ? "" : `&scope=${scope}`}`,
   );
   const transactions = useResource<Transaction[]>(`/finance/transactions?month=${month}`);
+  const bills = useResource<MonthBill[]>(`/finance/bills?month=${month}`);
+  // Sempre a partir do mês atual: projeção é sobre o futuro, não o mês na tela.
+  const projection = useResource<ProjectionMonth[]>("/finance/projection?months=12");
+  const resources = [accounts, summary, transactions, bills, projection];
 
   const accountById = new Map((accounts.data ?? []).map((a) => [a.id, a]));
   const activeAccounts = (accounts.data ?? []).filter((a) => a.active);
   // O resumo já vem filtrado pela API; a lista é filtrada aqui, pela conta.
-  const visibleTransactions = (transactions.data ?? []).filter(
-    (t) => scope === "todos" || accountById.get(t.account_id)?.scope === scope,
-  );
+  const inScope = (accountId: string) => scope === "todos" || accountById.get(accountId)?.scope === scope;
+  const visibleTransactions = (transactions.data ?? []).filter((t) => inScope(t.account_id));
+  const visibleBills = (bills.data ?? []).filter((b) => inScope(b.bill.account_id));
+
+  function reloadAll() {
+    resources.forEach((r) => r.reload());
+  }
 
   function handleSaved() {
     setEditing(null);
-    accounts.reload();
-    summary.reload();
-    transactions.reload();
+    reloadAll();
   }
 
-  const error = accounts.error ?? summary.error ?? transactions.error;
-  const firstLoad = !accounts.data || !summary.data || !transactions.data;
+  const error = resources.find((r) => r.error)?.error ?? null;
+  const firstLoad = resources.some((r) => !r.data);
   const isCurrentMonth = month === currentMonth();
 
   return (
@@ -65,7 +79,7 @@ export function FinancePage() {
       <header className="page-header">
         <div>
           <h1>Finanças</h1>
-          <p className="hint month-title">{formatMonthYear(`${month}-01`)}</p>
+          <p className="hint">{capitalize(formatMonthYear(`${month}-01`))}</p>
         </div>
         <div className="week-nav">
           {!isCurrentMonth && (
@@ -105,22 +119,15 @@ export function FinancePage() {
       </div>
 
       {error && firstLoad ? (
-        <LoadError
-          message={error}
-          onRetry={() => {
-            accounts.reload();
-            summary.reload();
-            transactions.reload();
-          }}
-        />
+        <LoadError message={error} onRetry={reloadAll} />
       ) : firstLoad ? (
         <Loading />
       ) : accounts.data!.length === 0 ? (
         <div className="empty">
           <h2>Comece pelas suas contas</h2>
           <p className="hint">
-            Cadastre cada conta corrente, cartão de crédito e o dinheiro vivo. Todo lançamento pertence a uma
-            conta, e cada conta é PF ou PJ.
+            Cadastre cada conta corrente e cartão de crédito. Todo lançamento pertence a uma conta, e cada
+            conta é PF ou PJ.
           </p>
           <button className="button" onClick={() => setEditing({ kind: "account", account: null })}>
             <PlusIcon />
@@ -128,10 +135,21 @@ export function FinancePage() {
           </button>
         </div>
       ) : (
-        <div className={summary.loading || transactions.loading ? "finance is-loading" : "finance"}>
-          <SummaryCards summary={summary.data!} />
+        <div className={resources.some((r) => r.loading) ? "finance is-loading" : "finance"}>
+          <SummaryCards summary={summary.data!} onEditGoal={() => setEditing({ kind: "goal" })} />
+
+          <BillsSection
+            bills={visibleBills}
+            accountById={accountById}
+            month={month}
+            onChanged={reloadAll}
+            onEdit={(bill) => setEditing({ kind: "bill", bill })}
+            onPayVariable={(item) => setEditing({ kind: "pay", item })}
+          />
 
           <CategoryBars summary={summary.data!} />
+
+          <Projection months={projection.data!} />
 
           <section className="section">
             <div className="section-header">
@@ -193,26 +211,69 @@ export function FinancePage() {
       >
         {editing?.kind === "account" && <AccountForm account={editing.account} onSaved={handleSaved} />}
       </Dialog>
+
+      <Dialog
+        open={editing?.kind === "bill"}
+        title={editing?.kind === "bill" && editing.bill ? "Editar conta fixa" : "Nova conta fixa"}
+        onClose={() => setEditing(null)}
+      >
+        {editing?.kind === "bill" && (
+          <BillForm bill={editing.bill} accounts={activeAccounts} month={month} onSaved={handleSaved} />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={editing?.kind === "pay"}
+        title={editing?.kind === "pay" ? editing.item.bill.name : "Pagar"}
+        onClose={() => setEditing(null)}
+      >
+        {editing?.kind === "pay" && <PayForm item={editing.item} month={month} onSaved={handleSaved} />}
+      </Dialog>
+
+      <Dialog open={editing?.kind === "goal"} title="Meta de investimento" onClose={() => setEditing(null)}>
+        {editing?.kind === "goal" && (
+          <GoalForm goalCents={summary.data?.investment_goal_cents ?? null} onSaved={handleSaved} />
+        )}
+      </Dialog>
     </>
   );
 }
 
 // --- Dashboard ---------------------------------------------------------------
 
-function SummaryCards({ summary }: { summary: FinanceSummary }) {
-  const { income_cents, expense_cents, balance_cents, previous_expense_cents } = summary;
+// "dezembro de 2026" -> "Dezembro de 2026". O text-transform: capitalize do
+// CSS poria maiúscula em toda palavra ("Dezembro De 2026").
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// Verde só para positivo, vermelho só para negativo: zero fica neutro.
+function moneyTone(cents: number): string {
+  return cents > 0 ? " is-income" : cents < 0 ? " text-error" : "";
+}
+
+function SummaryCards({ summary, onEditGoal }: { summary: FinanceSummary; onEditGoal: () => void }) {
+  const {
+    income_cents,
+    expense_cents,
+    invested_cents,
+    balance_cents,
+    previous_expense_cents,
+    investment_goal_cents: goal,
+  } = summary;
   // Variação dos gastos contra o mês anterior. Sem gasto no mês anterior, não
   // há base para porcentagem.
   const change =
     previous_expense_cents > 0
       ? Math.round(((expense_cents - previous_expense_cents) / previous_expense_cents) * 100)
       : null;
+  const goalPercent = goal ? Math.min(100, Math.floor((Math.max(invested_cents, 0) / goal) * 100)) : 0;
 
   return (
     <div className="money-cards">
       <div className="money-card">
         <span className="money-card-label">Entradas</span>
-        <span className="money-card-value is-income">{formatBRL(income_cents)}</span>
+        <span className={`money-card-value${income_cents > 0 ? " is-income" : ""}`}>{formatBRL(income_cents)}</span>
       </div>
       <div className="money-card">
         <span className="money-card-label">Gastos</span>
@@ -224,13 +285,95 @@ function SummaryCards({ summary }: { summary: FinanceSummary }) {
           </span>
         )}
       </div>
-      <div className="money-card">
-        <span className="money-card-label">Saldo do mês</span>
-        <span className={`money-card-value ${balance_cents < 0 ? "text-error" : "is-income"}`}>
-          {formatBRL(balance_cents)}
+      {/* Investido fica fora dos gastos: é dinheiro guardado, não perdido. */}
+      <button className="money-card money-card-button" onClick={onEditGoal}>
+        <span className="money-card-label">Investido</span>
+        <span className={`money-card-value${invested_cents > 0 ? " is-income" : ""}`}>
+          {formatBRL(invested_cents)}
         </span>
+        {goal ? (
+          <>
+            <div
+              className="progress"
+              role="progressbar"
+              aria-valuenow={goalPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Meta de investimento"
+            >
+              <div
+                className={`progress-bar${goalPercent >= 100 ? " is-complete" : ""}`}
+                style={{ width: `${goalPercent}%` }}
+              />
+            </div>
+            <span className="hint">
+              {goalPercent >= 100
+                ? `meta de ${formatBRL(goal)} batida`
+                : `faltam ${formatBRL(goal - Math.max(invested_cents, 0))} da meta`}
+            </span>
+          </>
+        ) : (
+          <span className="hint link-like">definir meta</span>
+        )}
+      </button>
+      <div className="money-card">
+        <span className="money-card-label">Sobra</span>
+        <span className={`money-card-value${moneyTone(balance_cents)}`}>{formatBRL(balance_cents)}</span>
+        <span className="hint">entradas − gastos − investido</span>
       </div>
     </div>
+  );
+}
+
+function GoalForm({ goalCents, onSaved }: { goalCents: number | null; onSaved: () => void }) {
+  const [amount, setAmount] = useState(goalCents ? centsToInput(goalCents) : "");
+  const { saving, error, send } = useSubmit(onSaved);
+  const cents = parseBRL(amount);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    send("/finance/settings", "PATCH", { monthly_investment_goal_cents: cents });
+  }
+
+  return (
+    <form className="form" onSubmit={handleSubmit}>
+      {error && (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      )}
+      <p className="hint">
+        Quanto você quer investir por mês. Conta tudo que entrar na categoria Investimentos (aposentadoria,
+        aportes).
+      </p>
+      <div className="field">
+        <label htmlFor="goal-amount">Meta mensal (R$)</label>
+        <input
+          id="goal-amount"
+          className="input"
+          inputMode="decimal"
+          autoFocus
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="0,00"
+        />
+      </div>
+      <div className="form-actions">
+        {goalCents && (
+          <button
+            type="button"
+            className="button button-ghost"
+            disabled={saving}
+            onClick={() => send("/finance/settings", "PATCH", { monthly_investment_goal_cents: null })}
+          >
+            Remover meta
+          </button>
+        )}
+        <button className="button" type="submit" disabled={cents === null || saving}>
+          {saving ? "Salvando…" : "Salvar"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -342,25 +485,6 @@ function AccountsSection({
 }
 
 // --- Formulários --------------------------------------------------------------
-
-function useSubmit(onSaved: () => void) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function send(path: string, method: string, body?: object) {
-    setSaving(true);
-    setError(null);
-    try {
-      await api(path, { method, body: body && JSON.stringify(body) });
-      onSaved();
-    } catch (err) {
-      setError(errorMessage(err));
-      setSaving(false);
-    }
-  }
-
-  return { saving, error, setError, send };
-}
 
 type Direction = "gasto" | "entrada";
 
@@ -532,6 +656,7 @@ function TransactionForm({
                 ))}
               </optgroup>
             ))}
+            <option value="investimentos">Investimentos (aporte ou resgate)</option>
             <option value="outros">Outros</option>
           </select>
         </div>
